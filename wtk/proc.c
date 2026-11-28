@@ -149,6 +149,10 @@ static int f_proc_kill(lua_State* L) {
 }
 
 static int f_proc_status(lua_State* L) {
+    lua_getfield(L, 1, "exit_code");
+    if (!lua_isnil(L, -1))
+        return 1;
+    lua_pop(L, 1);
     int wait = lua_toboolean(L, 2);
     lua_getfield(L, 1, "pid");
     int pid = luaL_checkinteger(L, -1);
@@ -161,6 +165,8 @@ static int f_proc_status(lua_State* L) {
     }
     if (res && WIFEXITED(status)) {
         lua_pushinteger(L, WEXITSTATUS(status));
+        lua_pushinteger(L, WEXITSTATUS(status));
+        lua_setfield(L, 1, "exit_code");
         return 1;
     }
     return 0;
@@ -198,7 +204,7 @@ int luaopen_wtk_proc_c(lua_State* L) {
     function proc:join(timeout)\n\
         local start = wtk.system.time()\n\
         while not timeout or (wtk.system.time() - start < timeout) do\n\
-            local status = self:status(not coroutine.isyieldable())\n\
+            local status,err = self:status(not coroutine.isyieldable())\n\
             if status then return status end\n\
             self.stderr:yield(timeout and (timeout - (wtk.system.time() - start)))\n\
         end\n\

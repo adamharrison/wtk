@@ -275,7 +275,7 @@ function proxy.render_text(text, request)
 end
 
 function proxy.startup_process(execute)
-  proxy.log:info("Spinning up executable for %s.", execute.bin[1])
+  proxy.log:info("Spinning up executable %s.", execute.bin[1])
   local process = proc.new(assert(execute.bin, "missing bin option"), { wd = execute.wd, uid = execute.user })
   loop:job(function() while true do local chunk = process.stdout:read(1024) if not chunk then break end io.stdout:write(chunk) end end):fail(function(err) proxy.log:error("error in stdout job: %s", err) proxy.log:error("%s", err.stack) end)
   loop:job(function() while true do local chunk = process.stderr:read(1024) if not chunk then break end io.stderr:write(chunk) end end):fail(function(err) proxy.log:error("error in stderr job: %s", err) proxy.log:error("%s", err.stack) end)
@@ -319,8 +319,8 @@ function proxy.handler(self, request)
       loop:job(function() while true do 
         local timeout = target.execute.idle - (os.time() - target.last_request)
         if target.running:status() or timeout <= 0 then
-          request.log:info("Terminating executable for %s...", request.headers.host)
-          request.log:info("Finished terminating executable for %s, exit code %d.", request.headers.host, target.running:term(target.execute.termout or 10))
+          if not target.running:status() then request.log:info("Terminating executable %d for %s...", target.running.pid, request.headers.host) end
+          request.log:info("Finished terminating executable %d for %s, exit code %d.", target.running.pid, request.headers.host, target.running:term(target.execute.termout or 10))
           target.running = nil
           break
         else
