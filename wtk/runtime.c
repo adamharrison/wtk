@@ -14,6 +14,7 @@ int main(int argc, char* argv[]) {
   luaW_requiref(L, "wtk.proc.c", luaopen_wtk_proc_c);
   luaW_requiref(L, "wtk.json.c", luaopen_wtk_json_c);
   luaW_requiref(L, "wtk.server.c", luaopen_wtk_server_c);
+  luaW_requiref(L, "wtk.client.c", luaopen_wtk_client_c);
   luaW_requiref(L, "wtk.dbd.sqlite3.c", luaopen_wtk_dbd_sqlite3_c);
   if (argc < 2) {
     fprintf(stderr, "usage: %s file [args]\n", argv[0]);
