@@ -10,7 +10,6 @@ xml.tmt = {
     if rawget(rawget(self, "props"), key) then return rawget(rawget(self, "props"), key) end
     for i, v in ipairs(self.nodes) do
       if type(v) == 'table' and v.tag == key then
-        if #v.nodes == 0 then return nil end
         if #v.nodes == 1 and type(v.nodes[1]) == 'string' and v.nodes[1] then
           return v.nodes[1]
         end
@@ -219,7 +218,7 @@ function xml.print(doc, options, depth)
     local t = {}
     if doc.prolog then table.insert(t, string.format('<?xml version="%s" encoding="%s"?>', doc.prolog.version, doc.prolog.encoding)) end
     if doc.doctype then table.insert(t, string.format('<!DOCTYPE %s>', doc.doctype.definition)) end
-    for i,v in ipairs(doc.tags) do table.insert(t, xml.print(v, options, depth)) end
+    for i,v in ipairs(doc.nodes) do table.insert(t, xml.print(v, options, depth)) end
     return table.concat(t, options.format == "pretty" and "\n" or "")
   end
   if type(doc) ~= 'table' then 
@@ -264,6 +263,9 @@ xml.tmt.__tostring = xml.print
 xml.dmt.__tostring = xml.print
 
 local function gfind(self, t, tag)
+  if getmetatable(self) == xml.dmt then
+    return gfind(self.nodes, t, tag)
+  end
   if self.tag == tag then
     table.insert(t, self)
   end
