@@ -204,8 +204,9 @@ int luaopen_wtk_proc_c(lua_State* L) {
     function proc:join(timeout)\n\
         local start = wtk.system.time()\n\
         while not timeout or (wtk.system.time() - start < timeout) do\n\
-            local status,err = self:status(not coroutine.isyieldable())\n\
+            local status, err = self:status(not coroutine.isyieldable())\n\
             if status then return status end\n\
+            if err then break end\n\
             self.stderr:yield(timeout and (timeout - (wtk.system.time() - start)))\n\
         end\n\
         return self:status(not coroutine.isyieldable())\n\
