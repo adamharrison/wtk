@@ -274,11 +274,11 @@ function proxy.render_text(text, request)
   return text 
 end
 
-function proxy.startup_process(execute)
+function proxy.startup_process(log, execute)
   proxy.log:info("Spinning up executable %s.", execute.bin[1])
   local process = proc.new(assert(execute.bin, "missing bin option"), { wd = execute.wd, uid = execute.user })
-  loop:job(function() while true do local chunk = process.stdout:read(1024) if not chunk then break end io.stdout:write(chunk) end end):fail(function(err) proxy.log:error("error in stdout job: %s", err) proxy.log:error("%s", err.stack) end)
-  loop:job(function() while true do local chunk = process.stderr:read(1024) if not chunk then break end io.stderr:write(chunk) end end):fail(function(err) proxy.log:error("error in stderr job: %s", err) proxy.log:error("%s", err.stack) end)
+  loop:job(function() while true do local chunk = process.stdout:read(1024) if not chunk then break end log:info("[%d][OUT]: %s", process.pid, chunk) end end):fail(function(err) proxy.log:error("error in stdout job: %s", err) proxy.log:error("%s", err.stack) end)
+  loop:job(function() while true do local chunk = process.stderr:read(1024) if not chunk then break end log:info("[%d][ERR]: %s", process.pid, chunk) end end):fail(function(err) proxy.log:error("error in stderr job: %s", err) proxy.log:error("%s", err.stack) end)
   return process
 end
 
@@ -310,13 +310,13 @@ function proxy.handler(self, request)
     end
     request.log = request.client.log
   end
-  request.log:verbose("REQ %s %s %s", request.method, request.path, request.client.peer)
+  request.log:verbose("REQ %s %s %s %s", request.method, request.path, request.client.peer, request.headers.host or "")
   assert(not path:find("%/%.%."), { code = 403, message = "invalid path " .. path })
   target.last_request = os.time()
   if target.execute and (not target.running or target.running:status()) then
-    target.running = proxy.startup_process(target.execute)
+    target.running = proxy.startup_process(request.log, target.execute)
     if target.execute.idle then
-      loop:job(function() while true do 
+      loop:job(function() while target.running do 
         local timeout = target.execute.idle - (os.time() - target.last_request)
         if target.running:status() or timeout <= 0 then
           if not target.running:status() then request.log:info("Terminating executable %d for %s...", target.running.pid, request.headers.host) end
@@ -397,7 +397,7 @@ local function decode_hosts(hosts)
     end
     if host.hostname then host.hostname = arrayify(host.hostname) end
     if host.handler then host.handler = load_handler(host.handler, { "server", "request" }) end
-    if host.execute and not host.execute.idle then loop:add(function() host.running = proxy.startup_process(host.execute) end) end
+    if host.execute and not host.execute.idle then loop:add(function() host.running = proxy.startup_process(proxy.log, host.execute) end) end
     if host.jobs then host.jobs = map(function(e) return load_handler(e, { "host", "proxy" }) end, host.jobs) end
     compute_templates(host)
   end
