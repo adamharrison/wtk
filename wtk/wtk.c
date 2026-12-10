@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <utime.h>
 #include <errno.h>
 #include <signal.h>
 #include <fcntl.h>
@@ -454,6 +455,29 @@ static int f_system_stat(lua_State* L) {
 	return 1;
 }
 
+static int f_system_utime(lua_State* L) {
+	const char* path = luaL_checkstring(L, 1);
+	struct timeval file_times[] = { { time(NULL), 0 }, { time(NULL), 0 } };
+	if (lua_type(L, 2) == LUA_TTABLE) {
+		const char* labels[] = { "atime", "mtime" };
+		for (int i = 0; i < 2; i++) {
+			lua_getfield(L, 2, labels[i]);
+			if (!lua_isnil(L, -1)) {
+				file_times[i].tv_sec = floor(lua_tonumber(L, -1));
+				file_times[i].tv_usec = (lua_tonumber(L, -1) - file_times[i].tv_sec);
+			}
+			lua_pop(L, 1);
+		}
+	}
+	if (utimes(path, file_times)) {
+		lua_pushnil(L);
+		lua_pushstring(L, strerror(errno));
+		return 2;
+	}
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
 static int f_system_time(lua_State* L) {
 	struct timeval tv;
 	gettimeofday(&tv, NULL);
@@ -488,6 +512,7 @@ static const luaL_Reg system_lib[] = {
 	{ "rmdir",     f_system_rmdir   },
 	{ "symlink",   f_system_symlink },
 	{ "stat",      f_system_stat    },
+	{ "utime",     f_system_utime   },
 	{ "realpath",  f_system_realpath},
 	{ "time",      f_system_time    },
 	{ "sleep",     f_system_sleep   },
