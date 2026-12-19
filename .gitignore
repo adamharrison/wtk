@@ -3,3 +3,4 @@
 packed.lua.c
 packer
 utilities/wtkjq/wtkjq
+deploy.sh
