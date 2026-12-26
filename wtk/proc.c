@@ -124,10 +124,8 @@ static int f_proc_exec(lua_State* L) {
             lua_pop(L, 1);
         }
     }
-    if (lua_type(L, 2) == LUA_TSTRING) {
-        const char* str = lua_tostring(L, 2);
-        if (strcmp(str, "inherit") == 0)
-            environment = (const char**)environ;
+    if (lua_type(L, 2) == LUA_TSTRING && strcmp(lua_tostring(L, 2), "inherit") == 0) {
+        environment = (const char**)environ;
     } else if (lua_type(L, 2) == LUA_TTABLE) {
         size_t len = lua_rawlen(L, 2);
         for (int i = 1; i <= len && i < 256; ++i) {
