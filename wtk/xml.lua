@@ -8,14 +8,18 @@ xml.tmt = {
     end
     if type(key) ~= "string" then return nil end
     if rawget(rawget(self, "props"), key) then return rawget(rawget(self, "props"), key) end
+    local res = {}
     for i, v in ipairs(self.nodes) do
       if type(v) == 'table' and v.tag == key then
         if #v.nodes == 1 and type(v.nodes[1]) == 'string' and v.nodes[1] then
-          return v.nodes[1]
+          table.insert(res, v.nodes[1])
+        else
+          table.insert(res, v)
         end
-        return v
       end
     end
+    if #res > 1 then return res end
+    if #res == 1 then return res[1] end
     return nil
   end,
 }
