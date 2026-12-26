@@ -83,6 +83,17 @@ static int f_proc_chdir(lua_State* L) {
 	return 1;
 }
 
+static int f_proc_detach(lua_State* L) {
+	if (setsid() == -1) {
+		lua_pushnil(L);
+		lua_pushstring(L, strerror(errno));
+		return 2;
+	}
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
+
 static int f_proc_setuid(lua_State* L) {
     int uid = -1;
     if (lua_type(L, 1) == LUA_TSTRING)  {
@@ -177,6 +188,7 @@ static const luaL_Reg f_proc_api[] = {
     { "__gc",      f_proc_gc       },
     { "__new",     f_proc_new      },
     { "setuid",    f_proc_setuid   },
+    { "detach",    f_proc_detach   },
     { "chdir",     f_proc_chdir    },
     { "exec",      f_proc_exec     },
     { "status",    f_proc_status   },
@@ -216,6 +228,7 @@ int luaopen_wtk_proc_c(lua_State* L) {
         local p = proc.__new(function()\n\
             if options and options.wd ~= nil then assert(proc.chdir(options.wd)) end\n\
             if options and options.uid ~= nil then assert(proc.setuid(options.uid)) end\n\
+            if options and options.deatch then assert(proc.detach()) end\n\
             if type(prog) == 'function' then\n\
                 prog()\n\
             else\n\
