@@ -216,7 +216,7 @@ static int f_client_socket_openk(lua_State* L, int status, lua_KContext ctx) {
         }
         c->addr.sin_family = AF_INET;
 				c->addr.sin_port = htons(port);
-				c->fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        c->fd = socket(AF_INET, strcmp(protocol, "udp") == 0 ? SOCK_DGRAM : SOCK_STREAM, 0);
 			}
 			
       if (strcmp(protocol, "https") == 0) {
@@ -633,13 +633,14 @@ int luaopen_wtk_client_c(lua_State* L) {
     end\n\
     -- we add in a resolver, because gethostbyname prevents static linking, and also isn't non-blocking\n\
     socket.resolver = { __index = function(s, k) return socket.resolver[k] or socket[k] end }\n\
-    function socket.resolver.new(target, blocking)\n\
+    function socket.resolver.new(target, blocking, protocol)\n\
 			if not target then\n\
 				local f = wtk.io.file('/etc/resolv.conf', 'rb')\n\
 				target = f and f:read('*all'):match('nameserver%s+(%S+%.%S+%.%S+%.%S+)') or '127.0.0.53'\n\
 				if f then f:close() end\n\
 			end\n\
-			return setmetatable(assert(socket:open('raw', target, target, 53, blocking)), socket.resolver)\n\
+			if not protocol then protocol = 'udp' end\n\
+			return setmetatable({ socket = assert(socket:open(protocol, target, target, 53, blocking)), protocol = protocol }, socket.resolver)\n\
     end\n\
     local function convert_to_network_order(short)\n\
       return (short >> 8) | (short & 0xFF) << 8\n\
@@ -652,7 +653,7 @@ int luaopen_wtk_client_c(lua_State* L) {
 			for k,v in pairs(self.cache) do if v.ttl < now then table.insert(remove, k) end end\n\
 			for i,v in ipairs(remove) do self.cache[v] = nil end\n\
 			if self.cache[hostname] then return table.unpack(self.cache[hostname]) end\n\
-			local transaction_id = 0\n\
+			local transaction_id = math.random(10000) + 1\n\
 			local qr, opcode, aa, tc, rd, ra, z, rcode = 0, 0, 0, 0, 1, 0, 0, 0\n\
 			local nq, na, naurr, ndarr = 1, 0, 0, 0\n\
 			local header = string.pack('HHHHHH', \n\
@@ -666,10 +667,18 @@ int luaopen_wtk_client_c(lua_State* L) {
 			end\n\
 			question = question .. string.pack('B', 0) .. string.pack('HH', convert_to_network_order(1), convert_to_network_order(1))\n\
 			local packet = header .. question\n\
-			assert(self:send(string.pack('H', convert_to_network_order(#packet)) .. packet))\n\
-			local bytes = assert(self:read(2, blocking))\n\
-			local message_length = convert_to_network_order(string.unpack('H', bytes))\n\
-			local response = self:read(message_length, blocking, true)\n\
+			if self.protocol == 'tcp' then\n\
+        packet = string.pack('H', convert_to_network_order(#packet)) .. packet\n\
+      end\n\
+			assert(self.socket:send(packet))\n\
+			local response\n\
+			if self.protocol == 'tcp' then\n\
+        local bytes = assert(self.socket:read(2, blocking, true))\n\
+        local message_length = convert_to_network_order(string.unpack('H', bytes))\n\
+        response = self:read(message_length, blocking, true)\n\
+      else\n\
+        response = self.socket:read(512, blocking)\n\
+      end\n\
 			local flags\n\
 			transaction_id, flags, nq, na, naurr, ndarr = string.unpack('HHHHHH', response)\n\
 			flags = convert_to_network_order(flags)\n\
