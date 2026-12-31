@@ -529,11 +529,11 @@ function Server.Log:warn(message, ...) self:log("WARN", message, ...) end
 
 Server.Template = {}
 Server.Template.__index = Server.Template
-function Server.Request:template(path, params) 
+function Server.Request:template(path, params, headers) 
   self.client.server.templates[path] = not self.client.server.debug and self.client.server.templates[path] or Server.Template.parse(assert(packed and packed[path] or assert(wtk.io.file(path), { code = 404, message = "unable to find template " .. path }):read("*all"), { code = 404 }), path) 
-  return self:respond(200, { ["Content-Type"] = "text/html; charset=UTF-8" }, self.client.server.templates[path]:render(merge(params or {}, { request = self }))) 
+  return self:respond(200, merge({ ["Content-Type"] = "text/html; charset=UTF-8" }, headers or { }), self.client.server.templates[path]:render(merge(params or {}, { request = self }))) 
 end
-local function literal_escape(str) return 'table.insert(__contents, "' .. (str:match("^(%s+)") or ""):gsub("\n", "\\n") .. '" .. [=[' .. str:gsub("]=]", ']=] .. "]=]" .. [=[') .. ']=])' end
+local function literal_escape(str) return 'table.insert(__contents, "' .. (str:match("^(%s+)") or ""):gsub("\n", "\\n") .. '" .. [=[' .. str:gsub("^%s+", ""):gsub("]=]", ']=] .. "]=]" .. [=[') .. ']=])' end
 local function trim(str, trim) return trim and #trim > 0 and str:gsub("^%s+", "") or str end
 function Server.Template:render(params) return self.__render(params) end
 function Server.Template.parse(str, name)
@@ -549,7 +549,7 @@ function Server.Template.parse(str, name)
     offset = e + 1
   end
   table.insert(constructs, literal_escape(str:sub(offset)))
-  local t = setmetatable({ __contexts = {}, __builtins = { table = table, tostring = tostring, ipairs = ipairs, print = print, pairs = pairs, pcall = pcall, merge = merge, escape = function(str) return str:gsub("\"", "&quot;"):gsub("\\", "&bsol;") end } }, Server.Template)
+  local t = setmetatable({ __contexts = {}, __builtins = { table = table, tostring = tostring, ipairs = ipairs, os = { date = os.date, time = os.time }, print = print, pairs = pairs, pcall = pcall, merge = merge, escape = function(str) return str:gsub("\"", "&quot;"):gsub("\\", "&bsol;") end } }, Server.Template)
   t.__builtins.set_context = function(value) t.__contexts[system.thread()] = value end
   local env = setmetatable({ }, { __index = function(_, k) return rawget(t.__builtins, k) or t.__contexts[system.thread()][k] end, __newindex = function(_, k, v) t.__contexts[system.thread()][k] = v end })
   local template_contents = "return function(params) set_context(merge({}, params))  local __contents = {}  pcall(function() " .. table.concat(constructs) .. " end) set_context(nil) return table.concat(__contents) end"
