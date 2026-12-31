@@ -421,7 +421,7 @@ static int f_system_symlink(lua_State* L) {
 
 static int f_system_realpath(lua_State* L) {
 	char path[PATH_MAX];
-	if (realpath(luaL_checkstring(L, 1), path)) {
+	if (!realpath(luaL_checkstring(L, 1), path)) {
 		lua_pushnil(L);
 		lua_pushstring(L, strerror(errno));
 		return 2;
@@ -915,8 +915,12 @@ int luaopen_wtk_c(lua_State* L) {
 #define luaW_loadentry(L, init) luaW_loadblock(L, "luaW_loadentry", 1, "(package.preload." init " or assert(loadfile(assert(package.searchpath(\"" init "\", package.path)))))(...)")
 
 int luaW_run(lua_State* L, int argc, char* argv[]) {
-	for (int i = 1; i < argc; ++i) 
-		lua_pushstring(L, argv[i]);
+	if (argc > 0) {
+		lua_pushstring(L, argv[0]);	
+		lua_setglobal(L, "ARGV0");
+		for (int i = 1; i < argc; ++i) 
+			lua_pushstring(L, argv[i]);
+	}
 	return lua_pcall(L, argc - 1, LUA_MULTRET, 0);
 }
 

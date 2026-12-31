@@ -83,6 +83,17 @@ static int f_proc_chdir(lua_State* L) {
 	return 1;
 }
 
+static int f_proc_detach(lua_State* L) {
+	if (setsid() == -1) {
+		lua_pushnil(L);
+		lua_pushstring(L, strerror(errno));
+		return 2;
+	}
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
+
 static int f_proc_setuid(lua_State* L) {
     int uid = -1;
     if (lua_type(L, 1) == LUA_TSTRING)  {
@@ -100,9 +111,11 @@ static int f_proc_setuid(lua_State* L) {
     return 1;
 }
 
+extern char** environ;
 static int f_proc_exec(lua_State* L) {
     const char* argv[256] = {0};
     const char* envp[256] = {0};
+    const char** environment = envp;
     if (lua_type(L, 1) == LUA_TTABLE) {
         size_t len = lua_rawlen(L, 1);
         for (int i = 1; i <= len && i < 256; ++i) {
@@ -111,15 +124,17 @@ static int f_proc_exec(lua_State* L) {
             lua_pop(L, 1);
         }
     }
-    if (!lua_isnil(L, 2)) {
+    if (lua_type(L, 2) == LUA_TSTRING && strcmp(lua_tostring(L, 2), "inherit") == 0) {
+        environment = (const char**)environ;
+    } else if (lua_type(L, 2) == LUA_TTABLE) {
         size_t len = lua_rawlen(L, 2);
         for (int i = 1; i <= len && i < 256; ++i) {
             lua_rawgeti(L, 2, i);
             envp[i - 1] = lua_tostring(L, -1);
             lua_pop(L, 1);
         }
-    }
-    execvpe(argv[0], (char* const*)argv, (char* const*)envp);
+    } 
+    execvpe(argv[0], (char* const*)argv, (char* const*)environment);
     lua_pushnil(L);
     lua_pushfstring(L, "error opening process at %s: %s", argv[0], strerror(errno));
     return 2;
@@ -177,6 +192,7 @@ static const luaL_Reg f_proc_api[] = {
     { "__gc",      f_proc_gc       },
     { "__new",     f_proc_new      },
     { "setuid",    f_proc_setuid   },
+    { "detach",    f_proc_detach   },
     { "chdir",     f_proc_chdir    },
     { "exec",      f_proc_exec     },
     { "status",    f_proc_status   },
@@ -212,10 +228,11 @@ int luaopen_wtk_proc_c(lua_State* L) {
         return self:status(not coroutine.isyieldable())\n\
     end\n\
     function proc.new(prog, options)\n\
-        if options and options.env then local t = {} for k,v in pairs(options.env) do table.insert(t, k .. '=' .. v) end options.env = t end\n\
+        if options and options.env and type(options.env) == 'table' then local t = {} for k,v in pairs(options.env) do table.insert(t, k .. '=' .. v) end options.env = t end\n\
         local p = proc.__new(function()\n\
             if options and options.wd ~= nil then assert(proc.chdir(options.wd)) end\n\
             if options and options.uid ~= nil then assert(proc.setuid(options.uid)) end\n\
+            if options and options.deatch then assert(proc.detach()) end\n\
             if type(prog) == 'function' then\n\
                 prog()\n\
             else\n\
